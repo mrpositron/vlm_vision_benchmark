@@ -13,7 +13,7 @@ Can a general VLM locate human body joints? Each model gets one image and is ask
 ## Protocol
 - The prompt is the same for every model (`prompt.py`, version `v1`). It states the image size and coordinate convention, and defines left and right as **the person's own** sides. It asks for a JSON object `{"keypoints": {name: [x, y] | null}}`.
 - The image is sent at original resolution with `temperature=0`. A JSON schema is enforced where the provider supports it, and the client falls back automatically otherwise. Each raw record notes whether the schema and temperature were actually applied.
-- Each model runs **`n_runs` (default 3)** times. Results are reported as mean ± std across runs, with 95% bootstrap CIs over images.
+- Each model runs **`n_runs` (default 3)** times. Results are reported as mean ± std across runs.
 
 ## Metrics
 | Metric | Definition |
@@ -40,7 +40,10 @@ uv run python -m keypoints_2d.evaluate                          # -> results/sum
 uv run python -m keypoints_2d.plot                              # -> results/plots/pck0.1_vs_{effort,cost,latency}.png (--metric pck@0.05 etc.)
 uv run python -m keypoints_2d.plot --readme                     # -> assets/ (the figures below)
 uv run python -m keypoints_2d.visualize --model <slug> --run 0  # overlays, worst/best grids
+uv run --group hf python -m keypoints_2d.upload_hf              # -> private HF dataset (images, GT, predictions, reports)
 ```
+`upload_hf` writes the Parquet configs `images`, `predictions` and `leaderboard`, plus the raw responses and the plots, and pushes them in one commit (`--dry-run` builds the export without uploading). The images are an SHHQ-1.0 sample and must not be redistributed, so the repo is private by default and `--public` requires `--no-images`.
+
 Responses are cached in `results/<model>/run_<k>/raw/<image>.json`, so re-running only sends requests that are missing. Failed requests are written to `*.error.json` and retried on the next invocation. Raising `--runs` adds new runs without repeating the old ones. Requires `OPENROUTER_API_KEY`.
 
 ## Results

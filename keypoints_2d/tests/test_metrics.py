@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 
 from keypoints_2d.coco import flip_indices
-from keypoints_2d.metrics import add_ap, bootstrap_ci, consistency, metric_keys, oks, per_image_stats, ratio
+from keypoints_2d.metrics import add_ap, consistency, metric_keys, oks, per_image_stats, ratio
 
 KEYS = metric_keys()
 
@@ -100,21 +100,3 @@ def test_consistency_detects_variation():
     assert c["spread_px"] == pytest.approx(2.5)  # each run 2.5px from centroid
     assert c["null_flip"] == pytest.approx(1 / 17)
 
-
-def test_bootstrap_ci_contains_point_estimate():
-    rng = np.random.default_rng(0)
-    gt = make_gt()
-    R, N = 2, 40
-    nums, dens = [], []
-    for _ in range(R * N):
-        n, d = per_image_stats(gt + rng.normal(0, 15, gt.shape), gt, VIS, BBOX, AREA)
-        nums.append(n)
-        dens.append(d)
-    num = np.stack(nums).reshape(R, N, -1)
-    den = np.stack(dens).reshape(R, N, -1)
-    point = ratio(num, den)
-    lo, hi, ap_ci = bootstrap_ci(num, den, n_samples=500, seed=0, keys=KEYS)
-    j = KEYS.index("oks")
-    assert lo[j] <= point[j] <= hi[j]
-    assert lo[j] < hi[j]
-    assert ap_ci[0] <= ap_ci[1]

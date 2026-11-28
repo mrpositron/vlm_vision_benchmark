@@ -23,7 +23,6 @@ from keypoints_2d.data import GTInstance, keypoints_from_json, load_config, load
 from keypoints_2d.metrics import (
     PER_KP_ALPHA,
     add_ap,
-    bootstrap_ci,
     consistency,
     metric_keys,
     per_image_stats,
@@ -108,10 +107,6 @@ def summarize(ev: ModelEval, keys: list[str], vis: np.ndarray, cfg: dict) -> dic
             "mean": float(np.nanmean(vals)) if np.isfinite(vals).any() else float("nan"),
             "std": float(np.nanstd(vals, ddof=1)) if np.isfinite(vals).sum() > 1 else float("nan"),
         }
-    lo, hi, ap_ci = bootstrap_ci(ev.num, ev.den, cfg["eval"]["bootstrap_samples"], cfg["eval"]["seed"], keys=keys)
-    for j, k in enumerate(keys):
-        out[k]["ci"] = [float(lo[j]), float(hi[j])]
-    out["ap"]["ci"] = [float(ap_ci[0]), float(ap_ci[1])]
     out.update(consistency(ev.preds, vis))
     costs = [r["cost"] for r in ev.records if r.get("cost") is not None]
     lats = [r["latency_s"] for r in ev.records if r.get("latency_s") is not None]
@@ -138,11 +133,6 @@ def _ms(s: dict, k: str, nd: int = 3, pct: bool = False) -> str:
     return base if not np.isfinite(sd) else f"{base} ± {_f(sd * mul, nd)}"
 
 
-def _ci(s: dict, k: str, nd: int = 3) -> str:
-    lo, hi = s[k]["ci"]
-    return f"[{_f(lo, nd)}, {_f(hi, nd)}]"
-
-
 def write_reports(summaries: list[dict], out_dir: Path, cfg: dict, gt_meta: dict) -> None:
     summaries = sorted(summaries, key=lambda s: -s["ap"]["mean"])
     pck_t = cfg["eval"]["pck_thresholds"]
@@ -151,7 +141,7 @@ def write_reports(summaries: list[dict], out_dir: Path, cfg: dict, gt_meta: dict
         "",
         f"Ground truth: `{gt_meta.get('pose_model')}` + `{gt_meta.get('detector')}` (synthetic). "
         f"Images: {summaries[0]['n_images'] if summaries else 0}. "
-        "Values are mean ± std across runs; brackets are 95% bootstrap CIs over images (runs pooled).",
+        "Values are mean ± std across runs (just the value when there is one run).",
         "",
         "| Model | Runs | AP (OKS .50:.95) | Mean OKS | "
         + " | ".join(f"PCK@{a}" for a in pck_t)
@@ -175,15 +165,6 @@ def write_reports(summaries: list[dict], out_dir: Path, cfg: dict, gt_meta: dict
             _f(s["latency_mean_s"], 1),
         ]
         lines.append("| " + " | ".join(row) + " |")
-    lines += [
-        "",
-        "## 95% bootstrap confidence intervals",
-        "",
-        "| Model | AP | Mean OKS | PCK@0.1 | L/R swap |",
-        "|---|---|---|---|---|",
-    ]
-    for s in summaries:
-        lines.append(f"| `{s['model']}` | {_ci(s, 'ap')} | {_ci(s, 'oks')} | {_ci(s, 'pck@0.1')} | {_ci(s, 'lr_swap')} |")
     lines += [
         "",
         "## Per-keypoint PCK@0.1 (mean across runs)",
@@ -210,13 +191,13 @@ def write_reports(summaries: list[dict], out_dir: Path, cfg: dict, gt_meta: dict
     headline = ["ap", "oks", *[f"pck@{a}" for a in pck_t], "mpjpe_px", "missing", "lr_swap", "parse_fail"]
     with open(out_dir / "summary.csv", "w", newline="") as f:
         w = csv.writer(f)
-        w.writerow(["model", "n_runs", "metric", "mean", "std", "ci_lo", "ci_hi"])
+        w.writerow(["model", "n_runs", "metric", "mean", "std"])
         for s in summaries:
             for k in headline:
-                w.writerow([s["model"], s["n_runs"], k, s[k]["mean"], s[k]["std"], *s[k]["ci"]])
+                w.writerow([s["model"], s["n_runs"], k, s[k]["mean"], s[k]["std"]])
             for k in ["spread_px", "null_flip", "cost_total", "cost_per_run", "latency_mean_s", "completion_tokens_mean",
                       "n_records", "n_images"]:
-                w.writerow([s["model"], s["n_runs"], k, s[k], "", "", ""])
+                w.writerow([s["model"], s["n_runs"], k, s[k], ""])
     with open(out_dir / "per_run.csv", "w", newline="") as f:
         w = csv.writer(f)
         cols = headline + [k for k in keys if k.startswith("oks>=")]
