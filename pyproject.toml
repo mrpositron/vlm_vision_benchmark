@@ -17,6 +17,9 @@ dependencies = [
 
 [dependency-groups]
 dev = ["pytest>=8"]
+hf = [
+    "datasets>=4",
+]
 
 [tool.uv]
 package = false

@@ -1,7 +1,7 @@
 """Keypoint metrics.
 
 Every metric is expressed as a ratio of sums  sum(num) / sum(den)  over images (and runs),
-so per-run values, pooled values and bootstrap resamples all use the same code path.
+so per-run and pooled values use the same code path.
 """
 
 from __future__ import annotations
@@ -112,35 +112,6 @@ def add_ap(values: dict[str, float]) -> dict[str, float]:
     values["ap"] = float(np.mean(ts)) if ts else float("nan")
     return values
 
-
-def bootstrap_ci(
-    num: np.ndarray,
-    den: np.ndarray,
-    n_samples: int = 1000,
-    seed: int = 0,
-    alpha: float = 0.05,
-    keys: Sequence[str] | None = None,
-) -> tuple[np.ndarray, np.ndarray, np.ndarray | None]:
-    """Resample images with replacement (pooling all runs). num/den: (R, N, M).
-
-    Returns (lo, hi) per metric and, if `keys` given, (lo, hi) for AP.
-    """
-    rng = np.random.default_rng(seed)
-    n_img = num.shape[1]
-    num_i = num.sum(0)  # (N, M) pooled over runs
-    den_i = den.sum(0)
-    w = rng.multinomial(n_img, np.full(n_img, 1.0 / n_img), size=n_samples).astype(float)  # (B, N)
-    bn, bd = w @ num_i, w @ den_i
-    with np.errstate(invalid="ignore", divide="ignore"):
-        vals = np.where(bd > 0, bn / np.where(bd > 0, bd, 1), np.nan)  # (B, M)
-    lo = np.nanpercentile(vals, 100 * alpha / 2, axis=0)
-    hi = np.nanpercentile(vals, 100 * (1 - alpha / 2), axis=0)
-    ap_ci = None
-    if keys is not None:
-        idx = [i for i, k in enumerate(keys) if k.startswith("oks>=")]
-        ap = vals[:, idx].mean(1)
-        ap_ci = np.percentile(ap, [100 * alpha / 2, 100 * (1 - alpha / 2)])
-    return lo, hi, ap_ci
 
 
 def consistency(preds: np.ndarray, vis: np.ndarray) -> dict[str, float]:
