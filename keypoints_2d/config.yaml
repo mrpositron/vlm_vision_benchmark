@@ -1,0 +1,46 @@
+# Keypoint (COCO-17) benchmark configuration.
+# Relative paths are resolved against the repository root.
+
+data_dir: /Users/mrpositron/coding/diverse_128
+
+gt:
+  out_dir: keypoints_2d/gt
+  detector: PekingU/rtdetr_r50vd_coco_o365
+  pose_model: usyd-community/vitpose-plus-huge
+  dataset_index: 0            # ViTPose+ MoE expert: 0 = COCO
+  det_threshold: 0.3
+  visibility_threshold: 0.3   # GT keypoints with score below this are not scored
+  overrides: keypoints_2d/gt/gt_overrides.json   # optional manual fixes (drop images / keypoints)
+
+vlm:
+  results_dir: keypoints_2d/results
+  n_runs: 3
+  temperature: 0.0
+  # Output limit; reasoning counts against it. Billed per token used, but OpenRouter reserves credit for
+  # max_tokens x output price per in-flight request (too high -> 402s). On truncation (finish_reason=length)
+  # the request is retried with max_tokens doubled, up to max_tokens_cap.
+  max_tokens: 8192
+  max_tokens_cap: 32768
+  # OpenRouter reasoning.effort: none | minimal | low | medium | high | xhigh | max, or "default"
+  # (don't send it; each provider picks its own). Override with --effort. Part of the results key:
+  # results go to <results_dir>/<model>@<effort>/, so different efforts never share a cache.
+  reasoning_effort: high
+  concurrency: 4
+  use_json_schema: true       # falls back automatically if a provider rejects it
+
+# Cheap models for testing the pipeline end-to-end (image input verified on OpenRouter, 2026-11-28).
+test_models:
+  - deepseek/deepseek-v4.1-flash
+  - deepseek/deepseek-v4-flash-vision-exp
+
+# Flagship models to benchmark (exact OpenRouter slugs). TODO: fill in.
+models: []
+
+eval:
+  pck_thresholds: [0.05, 0.1, 0.2]
+  # PCK normalizer: "torso" = mean shoulder-to-opposite-hip distance (~290 px here, LSP-style);
+  # "bbox" = max(bbox w, h) (~930 px) is too lenient on this dataset: a constant mean pose gets PCK@0.1 = 0.96.
+  pck_normalize: torso
+  oks_thresholds: [0.50, 0.55, 0.60, 0.65, 0.70, 0.75, 0.80, 0.85, 0.90, 0.95]
+  bootstrap_samples: 1000
+  seed: 0

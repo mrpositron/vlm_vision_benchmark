@@ -221,3 +221,8 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Benchmark outputs (VLM responses, reports, visualizations)
+keypoints_2d/results/
+keypoints_2d/gt/overlays/
+keypoints_2d/gt/contact_sheet.jpg
