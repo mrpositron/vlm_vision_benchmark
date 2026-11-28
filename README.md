@@ -1,1 +1,1 @@
-# vlm_vision_benchmark
+# VLM Vision Benchmark
