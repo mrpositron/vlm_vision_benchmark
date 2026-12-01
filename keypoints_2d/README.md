@@ -13,6 +13,7 @@ Can a general VLM locate human body joints? Each model gets one image and is ask
 ## Protocol
 - The prompt is the same for every model (`prompt.py`, version `v1`). It states the image size and coordinate convention, and defines left and right as **the person's own** sides. It asks for a JSON object `{"keypoints": {name: [x, y] | null}}`.
 - The image is sent at original resolution with `temperature=0`. A JSON schema is enforced where the provider supports it, and the client falls back automatically otherwise. Each raw record notes whether the schema and temperature were actually applied.
+- Provider routing is left to OpenRouter, except where `--ignore-provider` excluded one. Each record notes the provider that served it and, if set, `requested.provider_ignore`.
 - Each model and effort level was run **once** over all 128 images. Every number below comes from that single run, so there are no across-run std values or confidence intervals.
 
 ## Metrics
@@ -36,6 +37,7 @@ uv run python -m keypoints_2d.generate_gt                       # ~75 s on Apple
 uv run python -m keypoints_2d.run_vlm --model deepseek/deepseek-v4.1-flash --limit 2   # smoke test
 uv run python -m keypoints_2d.run_vlm --test                    # cheap DeepSeek models, all images × n_runs
 uv run python -m keypoints_2d.run_vlm --all                     # flagship `models` from config.yaml
+uv run python -m keypoints_2d.run_vlm --model <slug> --ignore-provider <provider-slug>  # route around a provider
 uv run python -m keypoints_2d.evaluate                          # -> results/summary.md (+ CSVs)
 uv run python -m keypoints_2d.plot                              # -> results/plots/pck0.1_vs_{effort,cost,latency}.png (--metric pck@0.05 etc.)
 uv run python -m keypoints_2d.plot --readme                     # -> assets/ (the figures below)

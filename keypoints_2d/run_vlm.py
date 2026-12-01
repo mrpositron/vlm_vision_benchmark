@@ -6,6 +6,7 @@ Usage:
     uv run python -m keypoints_2d.run_vlm --all           # all models from config
     uv run python -m keypoints_2d.run_vlm --all --runs 5  # add runs 3..4 to existing results
     uv run python -m keypoints_2d.run_vlm --all --effort low  # same models at another reasoning effort
+    uv run python -m keypoints_2d.run_vlm --model <slug> --ignore-provider <provider-slug>  # skip a provider
 
 Results are keyed by `<model>@<effort>` (effort from --effort, else vlm.reasoning_effort in config).
 """
@@ -28,8 +29,20 @@ from keypoints_2d.data import EFFORTS, keypoints_to_json, load_config, model_slu
 from keypoints_2d.prompt import PROMPT_VERSION, build_prompt, parse_response, response_format
 
 
+def build_extra_body(effort: str, ignore: list[str] | None = None) -> dict | None:
+    """OpenRouter-specific request fields: reasoning effort ("default" = don't send it) and
+    providers to route around (`provider.ignore`)."""
+    body: dict = {}
+    if effort != "default":
+        body["reasoning"] = {"effort": effort}
+    if ignore:
+        body["provider"] = {"ignore": list(ignore)}
+    return body or None
+
+
 def run_one(
-    client: OpenRouterClient, cfg: dict, model: str, effort: str, run: int, path: Path, out_file: Path
+    client: OpenRouterClient, cfg: dict, model: str, effort: str, run: int, path: Path, out_file: Path,
+    ignore_providers: list[str] | None = None,
 ) -> dict:
     v = cfg["vlm"]
     with Image.open(path) as im:
@@ -61,6 +74,8 @@ def run_one(
         },
         "timestamp": time.strftime("%Y-%m-%dT%H:%M:%S"),
     }
+    if ignore_providers:
+        record["requested"]["provider_ignore"] = list(ignore_providers)
     # Start at vlm.max_tokens; if the output limit is hit (no content, or a cut-off unparseable answer),
     # retry with the limit doubled up to vlm.max_tokens_cap. Truncated attempts are billed, so their
     # cost is added to the record's cost.
@@ -76,7 +91,7 @@ def run_one(
                 temperature=v["temperature"],
                 max_tokens=max_tokens,
                 response_format=response_format() if v["use_json_schema"] else None,
-                extra_body=None if effort == "default" else {"reasoning": {"effort": effort}},
+                extra_body=build_extra_body(effort, ignore_providers),
             )
         except TruncatedResponseError as exc:
             if max_tokens < cap:
@@ -127,6 +142,10 @@ def main() -> None:
         "--effort", choices=EFFORTS, default=None,
         help="OpenRouter reasoning effort (default: vlm.reasoning_effort in config); 'default' = don't send it",
     )
+    ap.add_argument(
+        "--ignore-provider", action="append", default=[], metavar="SLUG",
+        help="OpenRouter provider slug to route around (repeatable); recorded in requested.provider_ignore",
+    )
     args = ap.parse_args()
 
     cfg = load_config(args.config)
@@ -166,7 +185,7 @@ def main() -> None:
         n_err = n_parse_err = 0
         cost = 0.0
         with ThreadPoolExecutor(max_workers=concurrency) as pool:
-            futs = [pool.submit(run_one, client, cfg, model, effort, r, p, f) for r, p, f in tasks]
+            futs = [pool.submit(run_one, client, cfg, model, effort, r, p, f, args.ignore_provider) for r, p, f in tasks]
             for fut in tqdm(as_completed(futs), total=len(futs), desc=model_slug(label)):
                 try:
                     rec = fut.result()
